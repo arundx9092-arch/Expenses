@@ -5,6 +5,54 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
 <title>Daily Money & Task Tracker — Bento Pro</title>
 
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Money & Tasks" />
+<meta name="application-name" content="Money & Tasks" />
+<meta name="theme-color" content="#0a0b14" id="pwaThemeColor" />
+<link rel="manifest" id="pwaManifestLink" />
+<link rel="apple-touch-icon" id="pwaAppleIcon" />
+<link rel="icon" id="pwaFavIcon" />
+<script>
+(function(){
+  try {
+    var svgIcon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">' +
+      '<defs><linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">' +
+      '<stop offset="0%" stop-color="#6366f1"/><stop offset="55%" stop-color="#a855f7"/><stop offset="100%" stop-color="#ec4899"/>' +
+      '</linearGradient></defs>' +
+      '<rect width="512" height="512" rx="115" fill="url(#g)"/>' +
+      '<text x="256" y="295" font-family="Arial,sans-serif" font-size="220" font-weight="900" fill="#ffffff" text-anchor="middle">₹</text>' +
+      '<circle cx="390" cy="390" r="68" fill="#10b981" stroke="#ffffff" stroke-width="14"/>' +
+      '<path d="M362 390 L382 410 L420 370" fill="none" stroke="#ffffff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '</svg>';
+    var iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgIcon);
+    document.getElementById('pwaAppleIcon').href = iconUrl;
+    document.getElementById('pwaFavIcon').href = iconUrl;
+
+    var startUrl = location.href.split('#')[0];
+    var scopeUrl = startUrl.substring(0, startUrl.lastIndexOf('/') + 1) || './';
+    var manifestObj = {
+      name: "Daily Money & Task Tracker",
+      short_name: "Money & Tasks",
+      description: "Personal Expense, Task & Lend/Borrow Tracker",
+      start_url: startUrl,
+      scope: scopeUrl,
+      display: "standalone",
+      orientation: "portrait",
+      background_color: "#0a0b14",
+      theme_color: "#0a0b14",
+      icons: [
+        { src: iconUrl, sizes: "192x192", type: "image/svg+xml", purpose: "any maskable" },
+        { src: iconUrl, sizes: "512x512", type: "image/svg+xml", purpose: "any maskable" }
+      ]
+    };
+    var manifestDataUri = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifestObj));
+    document.getElementById('pwaManifestLink').href = manifestDataUri;
+  } catch (e) {}
+})();
+</script>
+
 <!-- PDF libraries -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -1461,9 +1509,9 @@ input::placeholder{color:var(--muted);opacity:.6}
     <div class="cloud-box">
       <label class="field-label" for="cloudUrlInput" style="margin-bottom:5px;">Google Apps Script Web App URL</label>
       <input type="text" id="cloudUrlInput" placeholder="https://script.google.com/macros/s/..." style="background:var(--card);font-size:.78rem;padding:10px 11px;" />
-      <div class="cloud-status-txt" id="cloudSyncStatusText">⚪ Not connected — Paste URL below &amp; tap Save</div>
+      <div class="cloud-status-txt" id="cloudSyncStatusText">⚪ Not connected — Paste URL &amp; tap Save Link</div>
       <div class="cloud-btn-grid">
-        <button type="button" class="action-btn" id="saveCloudUrlBtn" style="background:var(--primary-grad);color:#fff;grid-column:span 2;padding:11px;">💾 Save URL &amp; Auto-Sync</button>
+        <button type="button" class="action-btn" id="saveCloudUrlBtn" style="background:var(--primary-grad);color:#fff;grid-column:span 2;padding:11px;">💾 Save Link Only</button>
         <button type="button" class="action-btn" id="syncNowBtn" style="padding:11px;">☁️ Backup Now</button>
         <button type="button" class="action-btn" id="restoreCloudBtn" style="padding:11px;">⬇️ Restore Cloud</button>
       </div>
@@ -1570,6 +1618,8 @@ input::placeholder{color:var(--muted);opacity:.6}
   function applyTheme(theme){
     document.documentElement.setAttribute("data-theme",theme);
     localStorage.setItem(THEME_KEY,theme);
+    const tcMeta = document.getElementById("pwaThemeColor");
+    if (tcMeta) tcMeta.setAttribute("content", theme === "light" ? "#f4f5fa" : "#0a0b14");
     document.querySelectorAll('[data-theme]').forEach(el=>{
       if(el.classList.contains('settings-opt')) el.classList.toggle("active",el.dataset.theme===theme);
     });
@@ -3461,7 +3511,7 @@ Cancel = பழையதை நீக்கிவிட்டு புதித
     if (!url) {
       topCloudStatusBtn.className = "cloud-pill";
       topCloudStatusBtn.textContent = "☁️ Setup";
-      cloudSyncStatusText.textContent = customMsg || "⚪ Not connected — Paste URL above & tap Save";
+      cloudSyncStatusText.textContent = customMsg || "⚪ Not connected — Paste URL & tap Save Link";
       return;
     }
 
@@ -3607,8 +3657,8 @@ Cancel = பழையதை நீக்கிவிட்டு புதித
       return showToast("⚠️ சரியான Google Script URL-ஐ Paste செய்யவும்!");
     }
     localStorage.setItem(CLOUD_URL_KEY, val);
-    showToast("✅ Cloud URL சேமிக்கப்பட்டது! Sync ஆகிறது...");
-    pushDataToCloud(false);
+    updateCloudStatusUI("synced", "✅ Link Saved! Now tap '⬇️ Restore Cloud' or '☁️ Backup Now'");
+    showToast("✅ Link சேமிக்கப்பட்டது! Restore அல்லது Backup-ஐ தேர்வு செய்யவும்");
   });
 
   syncNowBtn.addEventListener("click", () => pushDataToCloud(false));
