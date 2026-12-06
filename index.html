@@ -252,6 +252,8 @@ button{font-family:inherit;color:inherit}
 .lb-type-btn{padding:10px 6px;border:none;border-radius:var(--r-sm);background:transparent;font-size:.78rem;font-weight:800;color:var(--muted);cursor:pointer;transition:all .2s}
 .lb-type-btn.active[data-lbtype="Given"]{background:linear-gradient(135deg,#10b981,#059669);color:#fff;box-shadow:0 4px 12px rgba(16,185,129,.35)}
 .lb-type-btn.active[data-lbtype="Taken"]{background:linear-gradient(135deg,#f43f5e,#e11d48);color:#fff;box-shadow:0 4px 12px rgba(244,63,94,.35)}
+.lb-type-btn.active[data-lbedittype="Given"]{background:linear-gradient(135deg,#10b981,#059669);color:#fff;box-shadow:0 4px 12px rgba(16,185,129,.35)}
+.lb-type-btn.active[data-lbedittype="Taken"]{background:linear-gradient(135deg,#f43f5e,#e11d48);color:#fff;box-shadow:0 4px 12px rgba(244,63,94,.35)}
 
 .lb-form-card{background:var(--card2);border-radius:var(--r-md);padding:13px;margin-bottom:14px}
 .lb-filter-row{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px;scrollbar-width:none}
@@ -1180,6 +1182,46 @@ input::placeholder{color:var(--muted);opacity:.6}
 
 <div class="sheet-backdrop" id="sheetBackdrop"></div>
 
+<!-- Budget Setup Sheet -->
+<div class="sheet" id="budgetSheet">
+  <div class="sheet-handle"></div>
+  <div class="sheet-head">
+    <div class="sh-title">🎯 Monthly Budget Setup</div>
+    <button type="button" class="close-btn" id="closeBudgetSheetBtn">✕</button>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:12px;">
+    <div class="scope-toggle" id="budgetModeToggle" style="margin-bottom:2px;">
+      <button type="button" class="scope-btn active" data-bmode="calendar">📅 Calendar Month</button>
+      <button type="button" class="scope-btn" data-bmode="custom">📆 Custom Dates</button>
+    </div>
+
+    <div class="form-group">
+      <label class="field-label" for="budgetAmtInput" id="budgetAmtLabel">Budget Amount (₹) *</label>
+      <input type="number" id="budgetAmtInput" step="0.01" min="0" placeholder="0.00 (நீக்க 0)" />
+    </div>
+
+    <div class="date-range-row" id="budgetCustomDatesRow" style="margin-bottom:2px;">
+      <div class="form-group">
+        <label class="field-label" for="budgetFromInput">From Date *</label>
+        <input type="date" id="budgetFromInput" />
+      </div>
+      <div class="form-group">
+        <label class="field-label" for="budgetToInput">To Date *</label>
+        <input type="date" id="budgetToInput" />
+      </div>
+    </div>
+
+    <div style="font-size:.72rem;font-weight:700;color:var(--muted);line-height:1.45;" id="budgetModeHint">
+      📅 நடப்பு மாதத்தின் 1-ஆம் தேதி முதல் கடைசி தேதி வரை உள்ள செலவுகள் கணக்கிடப்படும்.
+    </div>
+
+    <div class="form-actions">
+      <button type="button" id="saveBudgetBtn" class="submit-btn">💾 Save Budget</button>
+      <button type="button" id="cancelBudgetBtn" class="cancel-edit-btn show">Cancel</button>
+    </div>
+  </div>
+</div>
+
 <!-- Money Entry sheet -->
 <div class="sheet" id="formCard">
   <div class="sheet-handle"></div>
@@ -1543,6 +1585,7 @@ input::placeholder{color:var(--muted);opacity:.6}
   const USERS_KEY="daily_finance_users_inr_v1";
   const BUDGET_KEY="daily_finance_budget_inr_v1";
   const BUDGET_MULTI_KEY="daily_finance_budget_multi_v1";
+  const BUDGET_CFG_KEY="daily_finance_budget_cfg_v1";
   const THEME_KEY="daily_finance_theme_v1";
   const CUR_KEY="daily_finance_currency_v1";
   const STYLE_KEY="daily_finance_style_v1";
@@ -1567,6 +1610,20 @@ input::placeholder{color:var(--muted);opacity:.6}
     return{INR:parseFloat(localStorage.getItem(BUDGET_KEY))||0,SGD:0};
   })();
 
+  let budgetConfig=(function(){
+    try{
+      const c=JSON.parse(localStorage.getItem(BUDGET_CFG_KEY));
+      if(c&&typeof c==="object"){
+        return {
+          mode: c.mode==="custom" ? "custom" : "calendar",
+          fromDate: c.fromDate || "",
+          toDate: c.toDate || ""
+        };
+      }
+    }catch(e){}
+    return { mode: "calendar", fromDate: "", toDate: "" };
+  })();
+
   let activeCurrency=normCur(localStorage.getItem(CUR_KEY));
   let activeUserFilter="All";
   let currentType="Expense";
@@ -1585,7 +1642,7 @@ input::placeholder{color:var(--muted);opacity:.6}
   const formCard=$("formCard"),formTitle=$("formTitle"),txForm=$("txForm"),editIdInput=$("editId");
   const submitBtn=$("submitBtn"),cancelEditBtn=$("cancelEditBtn"),typeSelector=$("typeSelector");
   const amountInput=$("amount"),categoryInput=$("category"),dateInput=$("date"),noteInput=$("note");
-  const sheetBackdrop=$("sheetBackdrop"),settingsSheet=$("settingsSheet"),taskEditSheet=$("taskEditSheet"),fabBtn=$("fabBtn");
+  const sheetBackdrop=$("sheetBackdrop"),settingsSheet=$("settingsSheet"),taskEditSheet=$("taskEditSheet"),budgetSheet=$("budgetSheet"),fabBtn=$("fabBtn");
   const closeFormBtn=$("closeFormBtn"),closeSettingsBtn=$("closeSettingsBtn"),navSettingsBtn=$("navSettingsBtn"),settingsBtn=$("settingsBtn");
   const toggleCalcBtn=$("toggleCalcBtn"),calcPad=$("calcPad"),calcExprEl=$("calcExpr"),calcGrid=$("calcGrid");
   const exportScopeToggle=$("exportScopeToggle"),dateRangeRow=$("dateRangeRow");
@@ -1699,6 +1756,7 @@ input::placeholder{color:var(--muted);opacity:.6}
     formCard.classList.remove("open");
     settingsSheet.classList.remove("open");
     taskEditSheet.classList.remove("open");
+    if (budgetSheet) budgetSheet.classList.remove("open");
     const lSheet = $("lendSheet");
     if (lSheet) lSheet.classList.remove("open");
     const lpSheet = $("lbPaySheet");
@@ -1949,11 +2007,35 @@ input::placeholder{color:var(--muted);opacity:.6}
     renderBudget();renderRecent(scoped);renderList();renderDonut(scoped);renderBars();if(typeof renderLoansUI==="function")renderLoansUI();
   }
 
+  function fmtShortBudgetDate(dStr){
+    if(!dStr||dStr.length<10)return dStr||"";
+    const p=dStr.split("-");
+    const d=new Date(Number(p[0]),Number(p[1])-1,Number(p[2]));
+    return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"});
+  }
+
   function renderBudget(){
-    const monthKey=getTodayStr().slice(0,7);let spent=0;
-    transactions.forEach(tx=>{if(tx.type==="Expense"&&currencyMatches(tx)&&userMatches(tx)&&(tx.date||"").startsWith(monthKey))spent+=Number(tx.amount)||0;});
+    const todayStr=getTodayStr();
+    const monthKey=todayStr.slice(0,7);
+    const isCustom=budgetConfig.mode==="custom"&&budgetConfig.fromDate&&budgetConfig.toDate;
+    let spent=0;
+
+    transactions.forEach(tx=>{
+      if(tx.type!=="Expense"||!currencyMatches(tx)||!userMatches(tx))return;
+      const d=tx.date||"";
+      if(isCustom){
+        if(d>=budgetConfig.fromDate&&d<=budgetConfig.toDate)spent+=Number(tx.amount)||0;
+      }else{
+        if(d.startsWith(monthKey))spent+=Number(tx.amount)||0;
+      }
+    });
+
     const monthlyBudget=budgets[activeCurrency]||0;
-    budgetSub.textContent=`${monthKey} • ${activeUserFilter==="All"?"All Users":activeUserFilter}`;
+    const userLabel=activeUserFilter==="All"?"All Users":activeUserFilter;
+    const periodLabel=isCustom
+      ?`${fmtShortBudgetDate(budgetConfig.fromDate)} – ${fmtShortBudgetDate(budgetConfig.toDate)}`
+      :monthKey;
+    budgetSub.textContent=`${periodLabel} • ${userLabel}`;
     budgetSpent.textContent=formatMoney(spent);
     budgetStatus.classList.remove("warn","over");
 
@@ -1984,15 +2066,83 @@ input::placeholder{color:var(--muted);opacity:.6}
       budgetStatus.textContent="Tap Set to add budget";
     }
   }
+
+  // Budget Setup Sheet Controls
+  const budgetModeToggle=$("budgetModeToggle");
+  const budgetAmtLabel=$("budgetAmtLabel");
+  const budgetAmtInput=$("budgetAmtInput");
+  const budgetCustomDatesRow=$("budgetCustomDatesRow");
+  const budgetFromInput=$("budgetFromInput");
+  const budgetToInput=$("budgetToInput");
+  const budgetModeHint=$("budgetModeHint");
+  let tempBudgetMode="calendar";
+
+  function syncBudgetSheetUI(mode){
+    tempBudgetMode=mode;
+    budgetModeToggle.querySelectorAll(".scope-btn").forEach(b=>b.classList.toggle("active",b.dataset.bmode===mode));
+    const isCustom=mode==="custom";
+    budgetCustomDatesRow.classList.toggle("show",isCustom);
+    budgetModeHint.textContent=isCustom
+      ?"📆 நீங்கள் தேர்வு செய்யும் From Date முதல் To Date வரை உள்ள செலவுகள் மட்டும் கணக்கிடப்படும்."
+      :"📅 நடப்பு மாதத்தின் 1-ஆம் தேதி முதல் கடைசி தேதி வரை உள்ள செலவுகள் கணக்கிடப்படும்.";
+  }
+
+  budgetModeToggle.addEventListener("click",e=>{
+    const btn=e.target.closest(".scope-btn");
+    if(!btn)return;
+    syncBudgetSheetUI(btn.dataset.bmode);
+  });
+
   budgetEditBtn.addEventListener("click",()=>{
     const current=budgets[activeCurrency]||0;
-    const input=prompt(`மாதாந்திர Budget தொகையை (${CURRENCIES[activeCurrency].symbol}) உள்ளிடவும்:\n(நீக்க 0 என்று உள்ளிடவும்)`,current>0?String(current):"");
-    if(input===null)return;
-    const val=parseFloat(String(input).trim());
-    if(isNaN(val)||val<0){showToast("சரியான தொகையை உள்ளிடவும்!");return;}
-    budgets[activeCurrency]=val;localStorage.setItem(BUDGET_MULTI_KEY,JSON.stringify(budgets));
+    const sym=CURRENCIES[activeCurrency].symbol;
+    budgetAmtLabel.textContent=`Budget Amount (${sym}) *`;
+    budgetAmtInput.value=current>0?String(current):"";
+
+    const todayStr=getTodayStr();
+    const defaultFrom=todayStr.slice(0,8)+"07";
+    const now=new Date();
+    const nextMonth=new Date(now.getFullYear(),now.getMonth()+1,6);
+    const defaultTo=nextMonth.getFullYear()+"-"+String(nextMonth.getMonth()+1).padStart(2,"0")+"-"+String(nextMonth.getDate()).padStart(2,"0");
+
+    budgetFromInput.value=budgetConfig.fromDate||defaultFrom;
+    budgetToInput.value=budgetConfig.toDate||defaultTo;
+    syncBudgetSheetUI(budgetConfig.mode||"calendar");
+    openSheet(budgetSheet);
+  });
+
+  $("closeBudgetSheetBtn").addEventListener("click",closeSheets);
+  $("cancelBudgetBtn").addEventListener("click",closeSheets);
+
+  $("saveBudgetBtn").addEventListener("click",()=>{
+    const rawVal=String(budgetAmtInput.value).trim();
+    const val=rawVal===""?0:parseFloat(rawVal);
+    if(isNaN(val)||val<0){
+      budgetAmtInput.focus();
+      return showToast("சரியான தொகையை உள்ளிடவும்!");
+    }
+
+    if(tempBudgetMode==="custom"){
+      const fromD=budgetFromInput.value;
+      const toD=budgetToInput.value;
+      if(!fromD||!toD){
+        return showToast("From & To தேதிகளைத் தேர்ந்தெடுக்கவும்!");
+      }
+      if(fromD>toD){
+        return showToast("From Date, To Date-க்கு முன்பாக இருக்க வேண்டும்!");
+      }
+      budgetConfig={mode:"custom",fromDate:fromD,toDate:toD};
+    }else{
+      budgetConfig={mode:"calendar",fromDate:budgetConfig.fromDate||"",toDate:budgetConfig.toDate||""};
+    }
+
+    budgets[activeCurrency]=val;
+    localStorage.setItem(BUDGET_MULTI_KEY,JSON.stringify(budgets));
+    localStorage.setItem(BUDGET_CFG_KEY,JSON.stringify(budgetConfig));
     if(typeof scheduleCloudAutoSync==="function")scheduleCloudAutoSync();
-    renderBudget();showToast(val>0?`🎯 Budget ${formatMoney(val)} சேமிக்கப்பட்டது`:"Budget நீக்கப்பட்டது");
+    closeSheets();
+    renderBudget();
+    showToast(val>0?`🎯 Budget ${formatMoney(val)} சேமிக்கப்பட்டது!`:"Budget நீக்கப்பட்டது");
   });
 
   function txHTML(tx){
@@ -2099,7 +2249,7 @@ input::placeholder{color:var(--muted);opacity:.6}
   exportScopeToggle.addEventListener("click",e=>{
     const btn=e.target.closest(".scope-btn");if(!btn)return;
     exportScope=btn.dataset.scope;
-    document.querySelectorAll(".scope-btn").forEach(b=>b.classList.toggle("active",b.dataset.scope===exportScope));
+    document.querySelectorAll("#exportScopeToggle .scope-btn").forEach(b=>b.classList.toggle("active",b.dataset.scope===exportScope));
     dateRangeRow.classList.toggle("show",exportScope==="range");
   });
 
@@ -2114,8 +2264,6 @@ input::placeholder{color:var(--muted);opacity:.6}
   function exportSuffix(){
     return exportScope==="range"?`${activeCurrency}_${exportFromInput.value}_to_${exportToInput.value}`:`${activeCurrency}_all_${getTodayStr()}`;
   }
-
-
 
   exportCsvBtn.addEventListener("click",()=>{
     const dataToExport=getExportTransactions();if(!dataToExport)return;
@@ -2413,6 +2561,7 @@ input::placeholder{color:var(--muted);opacity:.6}
       currency: activeCurrency,
       users,
       budgets,
+      budgetConfig,
       transactions,
       tasks,
       loans
@@ -2443,6 +2592,19 @@ input::placeholder{color:var(--muted);opacity:.6}
 OK = பழைய டேட்டாவுடன் இணைக்கவும் (Merge)
 Cancel = பழையதை நீக்கிவிட்டு புதிதாக மாற்றவும் (Replace)`
         );
+
+        if (parsed.budgets && typeof parsed.budgets === "object") {
+          budgets = { INR: Number(parsed.budgets.INR) || 0, SGD: Number(parsed.budgets.SGD) || 0 };
+          localStorage.setItem(BUDGET_MULTI_KEY, JSON.stringify(budgets));
+        }
+        if (parsed.budgetConfig && typeof parsed.budgetConfig === "object") {
+          budgetConfig = {
+            mode: parsed.budgetConfig.mode === "custom" ? "custom" : "calendar",
+            fromDate: parsed.budgetConfig.fromDate || "",
+            toDate: parsed.budgetConfig.toDate || ""
+          };
+          localStorage.setItem(BUDGET_CFG_KEY, JSON.stringify(budgetConfig));
+        }
 
         if (hasTx) {
           const validTx = parsed.transactions
@@ -2864,7 +3026,7 @@ Cancel = பழையதை நீக்கிவிட்டு புதித
     });
   }
 
-  // Task Exports (CSV, PDF via jsPDF, JSON Backup & Restore)
+  // Task Exports (CSV, PDF via jsPDF)
   $("tExportCsvBtn").addEventListener("click", () => {
     if (!tasks.length) return showToast("⚠️ Export செய்ய Tasks இல்லை!");
     const headers = ["Title", "Schedule", "Detail", "Priority", "Status", "Created"];
@@ -3478,8 +3640,6 @@ Cancel = பழையதை நீக்கிவிட்டு புதித
   renderUsers();
   render();
 
-
-
   initTaskControls();
   loadTasksData();
   renderTasksUI();
@@ -3537,6 +3697,7 @@ Cancel = பழையதை நீக்கிவிட்டு புதித
       currency: activeCurrency,
       users,
       budgets,
+      budgetConfig,
       transactions,
       tasks,
       loans
@@ -3555,7 +3716,6 @@ Cancel = பழையதை நீக்கிவிட்டு புதித
 
     try {
       const payload = JSON.stringify(buildFullCloudPayload());
-      // Use text/plain to avoid CORS preflight issues with Google Apps Script Web Apps
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -3608,6 +3768,14 @@ Cancel = பழையதை நீக்கிவிட்டு புதித
       if (parsed.budgets && typeof parsed.budgets === "object") {
         budgets = { INR: Number(parsed.budgets.INR) || 0, SGD: Number(parsed.budgets.SGD) || 0 };
         localStorage.setItem(BUDGET_MULTI_KEY, JSON.stringify(budgets));
+      }
+      if (parsed.budgetConfig && typeof parsed.budgetConfig === "object") {
+        budgetConfig = {
+          mode: parsed.budgetConfig.mode === "custom" ? "custom" : "calendar",
+          fromDate: parsed.budgetConfig.fromDate || "",
+          toDate: parsed.budgetConfig.toDate || ""
+        };
+        localStorage.setItem(BUDGET_CFG_KEY, JSON.stringify(budgetConfig));
       }
       if (Array.isArray(parsed.transactions)) {
         transactions = parsed.transactions.map(t => ({ ...t, currency: normCur(t.currency), user: t.user || users[0] }));
